@@ -72,6 +72,8 @@ ssh -o BatchMode=yes "${SSH_USER}@${HOST}" '
     home/debian/filebrowser-quantum/docker-compose.yml \
     home/debian/filebrowser-quantum/config \
     home/debian/homelab-portal \
+    home/debian/adguard-home/docker-compose.yml \
+    home/debian/adguard-home/conf \
     home/debian/teste/docker-compose.yml \
     home/debian/homeassistant/config \
     usr/local/bin/organizar-series.py \

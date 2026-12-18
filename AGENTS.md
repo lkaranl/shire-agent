@@ -27,6 +27,7 @@
   - `qbittorrent` (`8082/tcp`, `6881/tcp+udp`) — `/home/debian/qbittorrent/docker-compose.yml`
   - `filebrowser-quantum` (`8081/tcp`) — `/home/debian/filebrowser-quantum/docker-compose.yml`
   - `homelab-portal` (`80/tcp`, host network) — `/home/debian/homelab-portal/docker-compose.yml`
+  - `adguardhome` (`53/tcp+udp`, `8083/tcp`) — `/home/debian/adguard-home/docker-compose.yml`
   - `homeassistant` (`8123/tcp`, host network) — `/home/debian/teste/docker-compose.yml`
 - **Serviços systemd relevantes à mídia e ao portal:**
   - `organizar-series.timer` + `organizar-series.service` — executa `/usr/local/bin/organizar-series.py` a cada 60s em `/srv/midia/Series`

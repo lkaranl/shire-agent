@@ -1,0 +1,20 @@
+services:
+  adguardhome:
+    image: adguard/adguardhome:latest
+    container_name: adguardhome
+    restart: unless-stopped
+    environment:
+      - TZ=America/Porto_Velho
+    ports:
+      - "53:53/tcp"
+      - "53:53/udp"
+      - "8083:80/tcp"
+    volumes:
+      - ./work:/opt/adguardhome/work
+      - ./conf:/opt/adguardhome/conf
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1:80/login.html"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s

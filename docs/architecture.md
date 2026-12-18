@@ -16,6 +16,7 @@
   - `sda5` (`LVM2_member`) -> `debian--vg-root` em `/` (`ext4` com `noatime`, 110 GB totais; 48 GB usados / 58 GB livres em 2026-12-18)
 
 ## 2. Rede e Portas
+- **Roteador / Gateway:** TP-Link Deco X10 (`192.168.68.1`, sub-rede LAN `192.168.68.0/22`, suporte IPv6 — detalhes em [`docs/router-deco-x10.md`](./router-deco-x10.md))
 - **Interface Principal:** `enp3s0` (`Realtek RTL8111H`, driver `r8169`, MAC `18:31:bf:cb:cf:fb`, `1000 Mb/s full duplex`) — IP `192.168.68.123/22`, gateway `192.168.68.1`
 - **Wake-on-LAN:** ativo em nível de SO (`Wake-on: g` via `system/network/10-enp3s0-wol.link` + `device/power/wakeup = enabled` via `system/udev/70-enp3s0-wol.rules`; `RP08` e `PXSX` `*enabled` em `/proc/acpi/wakeup`)
 - **mDNS / Descoberta:** `avahi-daemon` anuncia serviço SMB (`_smb._tcp` porta `445`, modelo `RackMac`)
@@ -23,7 +24,8 @@
 | Porta | Protocolo | Serviço | Origem |
 | :--- | :--- | :--- | :--- |
 | `22` | TCP | OpenSSH (`ssh.service`) | Host |
-| `80` | TCP | Homelab Portal (Nginx) | Docker (`host`) |
+| `53` | TCP/UDP | AdGuard Home (DNS da rede local) | Docker (`adguardhome`) |
+| `80` | TCP | Homelab Portal & Proxy `.casa` (Nginx) | Docker (`host`) |
 | `139`, `445` | TCP | Samba (`smbd`) | Host |
 | `1984`, `8554`, `8555` | TCP/UDP | `go2rtc` (CCTV WebRTC/RTSP) | Host (`systemd`) |
 | `3000` | TCP | `afya-canvas` | Host (`systemd`) |
@@ -32,6 +34,7 @@
 | `8080` | TCP | `argus` (CCTV Command Hub) | Host (`systemd`) |
 | `8081` | TCP | FileBrowser Quantum | Docker (`filebrowser-quantum`) |
 | `8082` | TCP | qBittorrent WebUI | Docker (`qbittorrent`) |
+| `8083` | TCP | AdGuard Home (Painel Web) | Docker (`adguardhome`) |
 | `8088` | TCP (`127.0.0.1`) | `homelab-portal-api` (`api.py`) | Host (`systemd`) |
 | `8096` | TCP | Jellyfin Web/Streaming | Docker (`jellyfin`) |
 | `8123` | TCP | Home Assistant | Docker (`host`, `/home/debian/teste`) |

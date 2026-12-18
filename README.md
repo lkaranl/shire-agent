@@ -4,7 +4,7 @@ Repositório de gerenciamento, infraestrutura como código, backups, documentaç
 
 ## Estrutura
 - [`AGENTS.md`](./AGENTS.md) — Instruções mestras para agentes de IA e papéis em [`.agents/roles/`](./.agents/roles/)
-- [`docs/`](./docs/) — [Arquitetura](./docs/architecture.md), [Runbooks](./docs/runbooks.md) e [Notas de Legado](./docs/legacy-notes.md)
+- [`docs/`](./docs/) — [Arquitetura](./docs/architecture.md), [Runbooks](./docs/runbooks.md), [Roteador Deco X10](./docs/router-deco-x10.md) e [Notas de Legado](./docs/legacy-notes.md)
 - [`stacks/`](./stacks/) — Espelho dos arquivos `docker-compose.yml` e configurações sanitizadas (`jellyfin`, `qbittorrent`, `filebrowser-quantum`, `homelab-portal`, `homeassistant`)
 - [`system/`](./system/) — Units `systemd`, script `organizar-series.py`, `smb.conf`, `avahi` e `fstab`
 - [`scripts/`](./scripts/) — Scripts operacionais (`backup.sh` e `server-health.sh`)

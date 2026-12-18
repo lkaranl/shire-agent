@@ -19,6 +19,7 @@ Stacks ativos no servidor:
 - `/home/debian/qbittorrent/docker-compose.yml`
 - `/home/debian/filebrowser-quantum/docker-compose.yml`
 - `/home/debian/homelab-portal/docker-compose.yml`
+- `/home/debian/adguard-home/docker-compose.yml`
 - `/home/debian/teste/docker-compose.yml` (Home Assistant)
 
 Ao alterar um Compose neste repositório (`stacks/<servico>/docker-compose.yml`):
@@ -53,3 +54,13 @@ Ao alterar um Compose neste repositório (`stacks/<servico>/docker-compose.yml`)
 - **MAC Address:** `18:31:bf:cb:cf:fb` (broadcast local `192.168.71.255`, sub-rede `192.168.68.0/22`).
 - **Configuração persistente no Debian:** `system/network/10-enp3s0-wol.link` (`WakeOnLan=magic`) + `system/udev/70-enp3s0-wol.rules` (`device/power/wakeup=enabled`).
 - **Nota de BIOS:** caso o servidor esteja desligado (S5) e não acorde via Magic Packet, verificar na BIOS `ASUSTeK H110M-K` se `ErP Ready` está `Disabled` e `Power On By PCI-E` está `Enabled`.
+
+## 8. Servidor DNS (`AdGuard Home` + Domínios `.casa`)
+- **DNS:** porta `53` (TCP/UDP) em `192.168.68.123`; upstreams DNS-over-HTTPS (Cloudflare + Quad9) e listas de bloqueio habilitadas.
+- **Painel Web:** `http://192.168.68.123:8083` ou `http://dns.casa` (usuário `debian`).
+- **Domínios `.casa` (DNS Rewrite `*.casa -> 192.168.68.123` + Nginx na porta `80`):**
+  - `portal.casa`, `jellyfin.casa`, `qbit.casa`, `arquivos.casa`, `dns.casa`, `ha.casa`, `argus.casa`, `go2rtc.casa`, `afya.casa`.
+- **Roteador (`192.168.68.1` — TP-Link Deco X10):**
+  - **Reserva de IP (app Deco -> Mais -> Avançado -> Reserva de Endereço):** fixar o MAC `18:31:bf:cb:cf:fb` em `192.168.68.123`.
+  - **DNS via DHCP (app Deco -> Mais -> Avançado -> Servidor DHCP):** definir DNS Primário `192.168.68.123` (deixar Secundário em branco ou apontar para o próprio `192.168.68.123` caso o app exija preenchimento, evitando DNS público para não furar bloqueios e `.casa`).
+  - **IPv6 (app Deco -> Mais -> Avançado -> IPv6):** desativar IPv6 ou configurar o DNS IPv6 para o endereço IPv6 local do servidor, evitando que dispositivos usem `2001:4860:4860::8888` por fora do AdGuard Home.
