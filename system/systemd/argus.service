@@ -1,0 +1,22 @@
+[Unit]
+Description=Argus (CCTV Command Hub) - Central de Monitoramento e Telemetria 24/7
+After=network-online.target go2rtc.service
+Wants=network-online.target go2rtc.service
+
+[Service]
+Type=simple
+User=debian
+Group=debian
+WorkingDirectory=/home/debian/Argus
+EnvironmentFile=-/home/debian/Argus/.env
+ExecStart=/home/debian/Argus/argus -config /home/debian/Argus/config.yaml
+Restart=always
+RestartSec=3s
+RuntimeMaxSec=48h
+LimitNOFILE=65535
+SyslogIdentifier=argus-cctv
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

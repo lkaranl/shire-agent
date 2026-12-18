@@ -1,0 +1,12 @@
+server:
+  sources:
+    - path: /srv/midia
+      name: Midia
+      config:
+        defaultEnabled: true
+auth:
+  methods:
+    password:
+      enabled: true
+      adminUsername: debian
+      adminPassword: "<REDACTED>"

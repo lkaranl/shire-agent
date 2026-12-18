@@ -1,0 +1,31 @@
+services:
+  jellyfin:
+    image: lscr.io/linuxserver/jellyfin:latest
+    container_name: jellyfin
+    restart: unless-stopped
+    environment:
+      - PUID=1000
+      - PGID=1000
+      - TZ=America/Porto_Velho
+      - JELLYFIN_PublishedServerUrl=http://192.168.68.123:8096
+    volumes:
+      - ./config:/config
+      - /srv/midia/Filmes:/data/movies
+      - /srv/midia/Series:/data/tvshows
+      - /srv/midia/Animes:/data/animes
+    tmpfs:
+      - /config/cache/transcodes:uid=1000,gid=1000,size=4G,mode=0755
+    devices:
+      - /dev/dri:/dev/dri
+    group_add:
+      - "992"
+      - "44"
+    ports:
+      - 8096:8096
+      - 7359:7359/udp
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://127.0.0.1:8096/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 1m

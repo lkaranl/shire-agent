@@ -1,0 +1,9 @@
+[Unit]
+Description=Organizador automatico de series para o Jellyfin
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=debian
+Group=debian
+ExecStart=/usr/bin/python3 /usr/local/bin/organizar-series.py

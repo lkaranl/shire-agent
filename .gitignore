@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+backups/
+*.tar.gz
+*.sqlite
+*.db
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+scratch/
+

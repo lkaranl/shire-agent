@@ -1,0 +1,12 @@
+services:
+  filebrowser:
+    image: ghcr.io/gtsteffaniak/filebrowser:stable
+    container_name: filebrowser-quantum
+    user: "1000:1000"
+    restart: unless-stopped
+    ports:
+      - "8081:80"
+    volumes:
+      - /srv/midia:/srv/midia
+      - /home/debian/filebrowser-quantum/config:/home/filebrowser/data
+      - /home/debian/filebrowser-quantum/tmp:/home/filebrowser/tmp

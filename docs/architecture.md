@@ -1,0 +1,64 @@
+# Arquitetura do Servidor de Mídia (`debian@192.168.68.123`)
+
+## 1. Hardware e Sistema Operacional
+- **Hostname:** `debian`
+- **Sistema Operacional:** Debian GNU/Linux 13 (`trixie`)
+- **Kernel:** `6.12.105+deb13-amd64` (`x86_64`)
+- **Placa-mãe:** ASUSTeK COMPUTER INC. `H110M-K` (BIOS `3601`)
+- **Processador:** Intel(R) Pentium(R) CPU G4560 @ 3.50 GHz (4 threads), governor em `performance` (`cpu-governor.service`)
+- **Gráficos / Transcodificação:** Intel HD Graphics 610 (`/dev/dri/card0`, `/dev/dri/renderD128`)
+- **Memória:** 15 GiB RAM + 6 GiB Swap (`debian--vg-swap_1`)
+- **Armazenamento:** SSD `sda` de 119,2 GB (`P3-128`):
+  - `sda1` -> `/boot` (`ext4`, 943 MB)
+  - `sda5` (`LVM2_member`) -> `debian--vg-root` em `/` (`ext4` com `noatime`, 110 GB totais; 48 GB usados / 58 GB livres em 2026-12-18)
+
+## 2. Rede e Portas
+- **Interface Principal:** `enp3s0` — IP `192.168.68.123/22`, gateway `192.168.68.1`
+- **mDNS / Descoberta:** `avahi-daemon` anuncia serviço SMB (`_smb._tcp` porta `445`, modelo `RackMac`)
+
+| Porta | Protocolo | Serviço | Origem |
+| :--- | :--- | :--- | :--- |
+| `22` | TCP | OpenSSH (`ssh.service`) | Host |
+| `80` | TCP | Homelab Portal (Nginx) | Docker (`host`) |
+| `139`, `445` | TCP | Samba (`smbd`) | Host |
+| `1984`, `8554`, `8555` | TCP/UDP | `go2rtc` (CCTV WebRTC/RTSP) | Host (`systemd`) |
+| `3000` | TCP | `afya-canvas` | Host (`systemd`) |
+| `6881` | TCP/UDP | qBittorrent (P2P) | Docker (`qbittorrent`) |
+| `7359` | UDP | Jellyfin Auto-Discovery | Docker (`jellyfin`) |
+| `8080` | TCP | `argus` (CCTV Command Hub) | Host (`systemd`) |
+| `8081` | TCP | FileBrowser Quantum | Docker (`filebrowser-quantum`) |
+| `8082` | TCP | qBittorrent WebUI | Docker (`qbittorrent`) |
+| `8088` | TCP (`127.0.0.1`) | `homelab-portal-api` (`api.py`) | Host (`systemd`) |
+| `8096` | TCP | Jellyfin Web/Streaming | Docker (`jellyfin`) |
+| `8123` | TCP | Home Assistant | Docker (`host`, `/home/debian/teste`) |
+| `61209` | TCP (`127.0.0.1`) | Glances | Host (`systemd`) |
+
+## 3. Fluxo de Mídia (`/srv/midia`)
+```text
+[qBittorrent :8082]
+   ├── Incompletos ──────────────▶ /srv/midia/_incompletos
+   ├── Categoria "Filme" ────────▶ /srv/midia/Filmes  ──▶ [Jellyfin /data/movies]
+   ├── Categoria "Serie" ────────▶ /srv/midia/Series  ──▶ [organizar-series.py (60s)] ──▶ [Jellyfin /data/tvshows]
+   ├── Categoria "Anime" ────────▶ /srv/midia/Animes  ──▶ [Jellyfin /data/animes]
+   └── Categoria "Outros" (padrão)▶ /srv/midia/Outros
+
+[Samba :445 (Share: Midia)] ◀──▶ /srv/midia (acesso macOS via Finder Cmd+K)
+[FileBrowser Quantum :8081] ◀──▶ /srv/midia
+```
+
+## 4. Transcodificação do Jellyfin
+- **Tipo:** VAAPI (`/dev/dri/renderD128`)
+- **Grupos no container:** `992` (`render`) e `44` (`video`)
+- **Codecs habilitados para hardware decoding:** `h264`, `hevc`, `mpeg2`, `vc1`, `vp8`, `vp9`, `hevc10bit`
+- **Hardware encoding:** `EnableHardwareEncoding=true`, `AllowHevcEncoding=true`, `AllowAv1Encoding=false`
+- **Cache de transcode em RAM:** `tmpfs` de `4G` montado em `/config/cache/transcodes` (evita desgaste e lotação do SSD)
+
+## 5. Organizador Automático de Séries
+- **Unitários:** `organizar-series.timer` executa `organizar-series.service` a cada 60 segundos (`OnBootSec=30s`, `OnUnitActiveSec=60s`).
+- **Script:** `/usr/local/bin/organizar-series.py` (espelhado em `system/scripts/organizar-series.py`).
+- **Regras:**
+  - Procura vídeos (`.mp4`, `.mkv`, `.avi`, `.mov`, `.m4v`, `.webm`) dentro de `/srv/midia/Series/<Nome da Série>/` até profundidade 2.
+  - Ignora pastas `extras`, `specials`, `featurettes`, `trailers`, `samples` e extensões temporárias (`.part`, `.tmp`, `.crdownload`, `.!qb`).
+  - Identifica padrões `SxxEyy`, `xxXyy` ou `Ep yy` dentro de pasta de temporada (`Season X`, `Temporada X`, etc.).
+  - Aguarda pelo menos `60` segundos desde `mtime` e verifica com `/usr/bin/lsof` se o arquivo não está aberto (ex.: transferência SMB em andamento).
+  - Move e renomeia para `<Nome da Série>/Season XX/<Nome da Série> SXXEXX.<ext>` (permissão `0664` arquivo / `0775` pasta) e move legendas associadas (`.srt`, `.ass`, `.ssa`, `.sub`, `.vtt`, incluindo sufixos `.pt` e `.pt-BR`).

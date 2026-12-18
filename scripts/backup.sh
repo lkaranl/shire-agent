@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Backup das configuracoes e bancos de estado do servidor de midia via SSH.
+# Exclui arquivos de midia (/srv/midia), caches, logs e transcodes.
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+ENV_FILE="$REPO_ROOT/.env"
+
+HOST="192.168.68.123"
+SSH_USER="debian"
+
+if [[ -f "$ENV_FILE" ]]; then
+  while IFS='=' read -r key val; do
+    [[ -z "$key" || "$key" =~ ^# ]] && continue
+    case "$key" in
+      server) HOST="${val%$'\r'}" ;;
+      user) SSH_USER="${val%$'\r'}" ;;
+    esac
+  done < "$ENV_FILE"
+fi
+
+STAMP="$(date +%Y-%m-%d_%H%M%S)"
+BACKUP_DIR="$REPO_ROOT/backups/${SSH_USER}-${STAMP}"
+ARCHIVE_PATH="$BACKUP_DIR/server-backup.tar.gz"
+MANIFEST_PATH="$BACKUP_DIR/manifest.json"
+
+mkdir -p "$BACKUP_DIR"
+
+echo "Iniciando backup de ${SSH_USER}@${HOST} -> ${BACKUP_DIR}"
+
+ssh -o BatchMode=yes "${SSH_USER}@${HOST}" '
+  tar -czf - \
+    --ignore-failed-read \
+    --exclude="home/debian/jellyfin/config/cache" \
+    --exclude="home/debian/jellyfin/config/.cache" \
+    --exclude="home/debian/jellyfin/config/.aspnet" \
+    --exclude="home/debian/jellyfin/config/log" \
+    --exclude="home/debian/jellyfin/config/data/transcodes" \
+    --exclude="home/debian/jellyfin/config/data/metadata" \
+    --exclude="home/debian/filebrowser-quantum/tmp" \
+    --exclude="home/debian/qbittorrent/config/qBittorrent/logs" \
+    -C / \
+    home/debian/jellyfin/docker-compose.yml \
+    home/debian/jellyfin/config \
+    home/debian/qbittorrent/docker-compose.yml \
+    home/debian/qbittorrent/config \
+    home/debian/filebrowser-quantum/docker-compose.yml \
+    home/debian/filebrowser-quantum/config \
+    home/debian/homelab-portal \
+    home/debian/teste/docker-compose.yml \
+    home/debian/homeassistant/config \
+    usr/local/bin/organizar-series.py \
+    etc/samba/smb.conf \
+    etc/avahi/services/smb.service \
+    etc/fstab \
+    etc/systemd/system/afya-canvas.service \
+    etc/systemd/system/argus.service \
+    etc/systemd/system/cpu-governor.service \
+    etc/systemd/system/go2rtc.service \
+    etc/systemd/system/homelab-portal-api.service \
+    etc/systemd/system/organizar-series.service \
+    etc/systemd/system/organizar-series.timer 2>/dev/null
+' > "$ARCHIVE_PATH"
+
+SHA256="$(shasum -a 256 "$ARCHIVE_PATH" | awk '{print $1}')"
+SIZE_BYTES="$(wc -c < "$ARCHIVE_PATH" | tr -d ' ')"
+FILE_COUNT="$(tar -tzf "$ARCHIVE_PATH" | wc -l | tr -d ' ')"
+
+cat > "$MANIFEST_PATH" <<EOF
+{
+  "timestamp": "${STAMP}",
+  "host": "${HOST}",
+  "user": "${SSH_USER}",
+  "archive": "server-backup.tar.gz",
+  "sha256": "${SHA256}",
+  "size_bytes": ${SIZE_BYTES},
+  "entries": ${FILE_COUNT}
+}
+EOF
+
+echo "Backup concluido: $ARCHIVE_PATH (${SIZE_BYTES} bytes, ${FILE_COUNT} entradas, sha256=${SHA256})"
