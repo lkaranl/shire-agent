@@ -22,6 +22,7 @@ dns:
   ratelimit_subnet_len_ipv6: 56
   refuse_any: true
   upstream_dns:
+    - tls://1dot1dot1dot1.cloudflare-dns.com
     - https://dns.cloudflare.com/dns-query
     - https://dns.quad9.net/dns-query
   bootstrap_dns:
@@ -31,11 +32,12 @@ dns:
   fallback_dns:
     - 1.1.1.1
     - 8.8.8.8
-  upstream_mode: load_balance
+  upstream_mode: parallel
   fastest_timeout: 1s
-  cache_size: 4194304
+  cache_size: 33554432
+  cache_ttl_min: 300
   cache_optimistic: true
-  enable_dnssec: true
+  enable_dnssec: false
   serve_plain_dns: true
   hostsfile_enabled: true
 filters:
@@ -47,6 +49,40 @@ filters:
     url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_2.txt
     name: AdAway Default Blocklist
     id: 2
+user_rules:
+  - "! === Xbox Live / Microsoft Login / Game Pass ==="
+  - "@@||login.live.com^"
+  - "@@||login.microsoftonline.com^"
+  - "@@||account.live.com^"
+  - "@@||account.microsoft.com^"
+  - "@@||clientconfig.passport.net^"
+  - "@@||g.live.com^"
+  - "@@||msidentity.com^"
+  - "@@||xboxlive.com^"
+  - "@@||xbox.com^"
+  - "@@||gamepass.com^"
+  - "@@||playfabapi.com^"
+  - "@@||playfab.com^"
+  - "@@||displaycatalog.mp.microsoft.com^"
+  - "@@||dl.delivery.mp.microsoft.com^"
+  - "@@||licensing.mp.microsoft.com^"
+  - "@@||storeedgefd.dsx.mp.microsoft.com^"
+  - "@@||dmd.metaservices.microsoft.com^"
+  - "@@||arc.msn.com^"
+  - "@@||go.microsoft.com^"
+  - "@@||msftncsi.com^"
+  - "@@||msftconnecttest.com^"
+  - "@@||xbox.ipv6.microsoft.com^"
+  - "@@||v10.events.data.microsoft.com^"
+  - "@@||v20.events.data.microsoft.com^"
+  - "@@||v10.vortex-win.data.microsoft.com^"
+  - "@@||settings-win.data.microsoft.com^"
+  - "@@||mobile.events.data.microsoft.com^"
+  - "@@||self.events.data.microsoft.com^"
+  - "@@||browser.pipe.aria.microsoft.com^"
+  - "@@||mobile.pipe.aria.microsoft.com^"
+  - "@@||activity.windows.com^"
+  - "@@||telemetry.xbox.com^"
 filtering:
   blocked_services:
     schedule:

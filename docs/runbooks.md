@@ -56,7 +56,7 @@ Ao alterar um Compose neste repositório (`stacks/<servico>/docker-compose.yml`)
 - **Nota de BIOS:** caso o servidor esteja desligado (S5) e não acorde via Magic Packet, verificar na BIOS `ASUSTeK H110M-K` se `ErP Ready` está `Disabled` e `Power On By PCI-E` está `Enabled`.
 
 ## 8. Servidor DNS (`AdGuard Home` + Domínios `.casa`)
-- **DNS:** porta `53` (TCP/UDP) em `192.168.68.123`; upstreams DNS-over-HTTPS (Cloudflare + Quad9) e listas de bloqueio habilitadas.
+- **DNS:** porta `53` (TCP/UDP) em `192.168.68.123`; modo `parallel` com DoT/DoH (`tls://1dot1dot1dot1.cloudflare-dns.com`, `https://dns.cloudflare.com/dns-query`, `https://dns.quad9.net/dns-query`), cache de `32 MB` (`cache_ttl_min: 300`, `cache_optimistic: true`) e listas de bloqueio habilitadas.
 - **Painel Web:** `http://192.168.68.123:8083` ou `http://dns.casa` (usuário `debian`).
 - **Domínios `.casa` (DNS Rewrite `*.casa -> 192.168.68.123` + Nginx na porta `80`):**
   - `portal.casa`, `jellyfin.casa`, `qbit.casa`, `arquivos.casa`, `dns.casa`, `ha.casa`, `argus.casa`, `go2rtc.casa`, `afya.casa`.
@@ -64,3 +64,4 @@ Ao alterar um Compose neste repositório (`stacks/<servico>/docker-compose.yml`)
   - **Reserva de IP (app Deco -> Mais -> Avançado -> Reserva de Endereço):** fixar o MAC `18:31:bf:cb:cf:fb` em `192.168.68.123`.
   - **DNS via DHCP (app Deco -> Mais -> Avançado -> Servidor DHCP):** definir DNS Primário `192.168.68.123` (deixar Secundário em branco ou apontar para o próprio `192.168.68.123` caso o app exija preenchimento, evitando DNS público para não furar bloqueios e `.casa`).
   - **IPv6 (app Deco -> Mais -> Avançado -> IPv6):** desativar IPv6 ou configurar o DNS IPv6 para o endereço IPv6 local do servidor, evitando que dispositivos usem `2001:4860:4860::8888` por fora do AdGuard Home.
+- **Exceções Xbox Live / Game Pass:** `user_rules` no AdGuard Home já libera explicitamente (`@@||...^`) os domínios de autenticação Microsoft (`login.live.com`, `clientconfig.passport.net`, `msidentity.com`), Xbox Live (`xboxlive.com`, `xbox.com`, `gamepass.com`, `playfabapi.com`), loja/licenciamento (`displaycatalog.mp.microsoft.com`, `licensing.mp.microsoft.com`), NCSI (`msftncsi.com`, `msftconnecttest.com`) e telemetria acoplada a conquistas/sessão (`v10/v20.events.data.microsoft.com`, `browser.pipe.aria.microsoft.com`, etc.). Se desejar zero filtragem em um console Xbox específico, basta adicioná-lo em *Configurações -> Configurações de cliente* desmarcando *Usar configurações globais*.
