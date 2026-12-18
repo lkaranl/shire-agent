@@ -6,6 +6,9 @@
 - **Kernel:** `6.12.105+deb13-amd64` (`x86_64`)
 - **Placa-mãe:** ASUSTeK COMPUTER INC. `H110M-K` (BIOS `3601`)
 - **Processador:** Intel(R) Pentium(R) CPU G4560 @ 3.50 GHz (4 threads), governor em `performance` (`cpu-governor.service`)
+- **Timezone:** `America/Porto_Velho` (`-0400`) padronizado no host e em todos os containers Docker (`jellyfin`, `qbittorrent`, `filebrowser-quantum`, `homelab-portal`, `homeassistant`)
+- **Energia e Botões Físicos:** `/etc/systemd/logind.conf.d/99-ignore-buttons.conf` ignora `PowerKey`, `PowerKeyLongPress`, `RebootKey`, `SuspendKey`, `HibernateKey` e `IdleAction`; os targets `sleep.target`, `suspend.target`, `hibernate.target` e `hybrid-sleep.target` estão mascarados (`masked`). *(Nota: corte forçado de 4+ segundos e botão Reset dependem do hardware da placa-mãe `H110M-K`.)*
+- **Kernel / Docker:** `vm.swappiness=10`, `fq` + `bbr` (`system/sysctl.d/99-homelab.conf`), `kernel.panic=10` (`99-panic-lockup.conf`) e rotação de logs Docker `10m` x `3` (`system/docker/daemon.json`)
 - **Gráficos / Transcodificação:** Intel HD Graphics 610 (`/dev/dri/card0`, `/dev/dri/renderD128`)
 - **Memória:** 15 GiB RAM + 6 GiB Swap (`debian--vg-swap_1`)
 - **Armazenamento:** SSD `sda` de 119,2 GB (`P3-128`):
@@ -13,7 +16,8 @@
   - `sda5` (`LVM2_member`) -> `debian--vg-root` em `/` (`ext4` com `noatime`, 110 GB totais; 48 GB usados / 58 GB livres em 2026-12-18)
 
 ## 2. Rede e Portas
-- **Interface Principal:** `enp3s0` — IP `192.168.68.123/22`, gateway `192.168.68.1`
+- **Interface Principal:** `enp3s0` (`Realtek RTL8111H`, driver `r8169`, MAC `18:31:bf:cb:cf:fb`, `1000 Mb/s full duplex`) — IP `192.168.68.123/22`, gateway `192.168.68.1`
+- **Wake-on-LAN:** ativo em nível de SO (`Wake-on: g` via `system/network/10-enp3s0-wol.link` + `device/power/wakeup = enabled` via `system/udev/70-enp3s0-wol.rules`; `RP08` e `PXSX` `*enabled` em `/proc/acpi/wakeup`)
 - **mDNS / Descoberta:** `avahi-daemon` anuncia serviço SMB (`_smb._tcp` porta `445`, modelo `RackMac`)
 
 | Porta | Protocolo | Serviço | Origem |

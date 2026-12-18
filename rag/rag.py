@@ -22,6 +22,7 @@ DEFAULT_DB = Path(__file__).resolve().parent / "index.db"
 ALLOWED_EXTS = {
     ".md", ".yml", ".yaml", ".py", ".sh", ".conf", ".json",
     ".xml", ".service", ".timer", ".html", ".txt", ".example",
+    ".link", ".network", ".rules",
 }
 ALLOWED_BASENAMES = {"fstab", "CLAUDE.md", "AGENTS.md", "README.md"}
 

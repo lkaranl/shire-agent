@@ -4,6 +4,8 @@ services:
     container_name: homelab-portal
     network_mode: host
     restart: unless-stopped
+    environment:
+      - TZ=America/Porto_Velho
     volumes:
       - /home/debian/homelab-portal:/usr/share/nginx/html:ro
       - /home/debian/homelab-portal/default.conf:/etc/nginx/conf.d/default.conf:ro

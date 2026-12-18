@@ -1,0 +1,1 @@
+ACTION=="add", SUBSYSTEM=="net", KERNEL=="enp3s0", TEST=="device/power/wakeup", ATTR{device/power/wakeup}="enabled"

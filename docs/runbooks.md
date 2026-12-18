@@ -4,10 +4,13 @@
 - Utilize `scripts/server-health.sh` para inspecionar uptime, espaço em `/` e `/boot`, memória, status dos containers Docker e status das units `systemd`.
 - Atenção especial ao espaço em `/` (SSD total de 110 GB). Caso o uso ultrapasse 80%, investigar `/srv/midia`, imagens Docker antigas e logs antes de tomar ações destrutivas.
 
-## 2. Backup e Restauração de Configurações
-- **Criar backup antes de alterações:** executar `scripts/backup.sh`.
-  - O backup gera `backups/debian-YYYY-MM-DD_HHMMSS/server-backup.tar.gz` + `manifest.json` com SHA-256.
+## 2. Backup Externo e Restauração de Configurações
+- **Criar backup externo antes de alterações:** executar `scripts/backup.sh` (roda fora do servidor via SSH).
+  - O backup gera `backups/debian-YYYY-MM-DD_HHMMSS/server-backup.tar.gz` + `manifest.json` com SHA-256 e valida a integridade com `tar -tzf`.
   - Exclui `/srv/midia`, caches do Jellyfin, logs, `metadata`, `transcodes` e `filebrowser-quantum/tmp`.
+  - **Retenção automática:** mantém os últimos `10` snapshots por padrão (`BACKUP_RETENTION`, configurável no `.env`).
+  - **Réplica externa opcional:** se `BACKUP_EXTERNAL_DIR` estiver definido no `.env` (ex.: disco externo ou pasta sincronizada), copia o snapshot e o manifesto automaticamente para esse destino.
+  - **Verificação do último snapshot:** `scripts/backup.sh --verify-latest` valida o SHA-256 e a leitura do `.tar.gz`.
 - **Restauração pontual:** extrair apenas o arquivo desejado do `server-backup.tar.gz` e copiar via `scp` para o caminho original no servidor, preservando dono `debian:debian` (UID/GID `1000`).
 
 ## 3. Gerenciamento dos Stacks Docker
@@ -45,3 +48,8 @@ Ao alterar um Compose neste repositório (`stacks/<servico>/docker-compose.yml`)
   - `Anime` -> `/midia/Animes`
   - `Outros` -> `/midia/Outros`
 - Limites globais: `GlobalMaxRatio=1`, `GlobalMaxSeedingMinutes=30` (ajuda a controlar espaço e banda).
+
+## 7. Wake-on-LAN (`enp3s0`)
+- **MAC Address:** `18:31:bf:cb:cf:fb` (broadcast local `192.168.71.255`, sub-rede `192.168.68.0/22`).
+- **Configuração persistente no Debian:** `system/network/10-enp3s0-wol.link` (`WakeOnLan=magic`) + `system/udev/70-enp3s0-wol.rules` (`device/power/wakeup=enabled`).
+- **Nota de BIOS:** caso o servidor esteja desligado (S5) e não acorde via Magic Packet, verificar na BIOS `ASUSTeK H110M-K` se `ErP Ready` está `Disabled` e `Power On By PCI-E` está `Enabled`.

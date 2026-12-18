@@ -1,0 +1,8 @@
+[Match]
+MACAddress=18:31:bf:cb:cf:fb
+
+[Link]
+NamePolicy=keep kernel database onboard slot path
+AlternativeNamesPolicy=database onboard slot path mac
+MACAddressPolicy=persistent
+WakeOnLan=magic
