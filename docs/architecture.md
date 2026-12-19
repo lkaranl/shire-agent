@@ -17,6 +17,7 @@
 
 ## 2. Rede e Portas
 - **Roteador / Gateway:** TP-Link Deco X10 (`192.168.68.1`, sub-rede LAN `192.168.68.0/22`, suporte IPv6 — detalhes em [`docs/router-deco-x10.md`](./router-deco-x10.md))
+- **Acesso Remoto (VPN):** `tailscaled` (`Tailscale 1.106.6`, IP `100.85.147.14`) atuando como *Subnet Router* da LAN `192.168.68.0/22` (`--accept-dns=false`, sem abrir portas no Deco X10; `ip_forward=1` em `system/sysctl.d/99-tailscale.conf`; `UDP GRO forwarding` ativo via `system/systemd/tailscale-udp-gro.service`)
 - **Interface Principal:** `enp3s0` (`Realtek RTL8111H`, driver `r8169`, MAC `18:31:bf:cb:cf:fb`, `1000 Mb/s full duplex`) — IP `192.168.68.123/22`, gateway `192.168.68.1`
 - **Wake-on-LAN:** ativo em nível de SO (`Wake-on: g` via `system/network/10-enp3s0-wol.link` + `device/power/wakeup = enabled` via `system/udev/70-enp3s0-wol.rules`; `RP08` e `PXSX` `*enabled` em `/proc/acpi/wakeup`)
 - **mDNS / Descoberta:** `avahi-daemon` anuncia serviço SMB (`_smb._tcp` porta `445`, modelo `RackMac`)

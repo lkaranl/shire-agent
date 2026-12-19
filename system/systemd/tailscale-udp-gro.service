@@ -1,0 +1,12 @@
+[Unit]
+Description=Habilita UDP GRO forwarding em enp3s0 para desempenho do Tailscale
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/sbin/ethtool -K enp3s0 rx-udp-gro-forwarding on rx-gro-list off
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target
