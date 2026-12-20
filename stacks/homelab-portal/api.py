@@ -266,7 +266,12 @@ def get_ssd_smart() -> dict:
         return {"available": False}
 
 
-def adguard_request(path: str, method: str = "GET", payload: dict | None = None) -> dict | None:
+def adguard_request(
+    path: str,
+    method: str = "GET",
+    payload: dict | None = None,
+    timeout: float = 2.5,
+) -> dict | None:
     env = load_env()
     user = env.get("ADGUARD_USER", "")
     pwd = env.get("ADGUARD_PASS", "")
@@ -279,7 +284,7 @@ def adguard_request(path: str, method: str = "GET", payload: dict | None = None)
         headers["Content-Type"] = "application/json"
     req = urllib.request.Request(f"{ADGUARD_URL}{path}", data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(req, timeout=2.5) as resp:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
             raw = resp.read().decode("utf-8").strip()
             if not raw:
                 return {"ok": True}
@@ -287,6 +292,9 @@ def adguard_request(path: str, method: str = "GET", payload: dict | None = None)
                 return json.loads(raw)
             except json.JSONDecodeError:
                 return {"ok": True, "text": raw}
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore").strip()
+        return {"ok": False, "error": err_body or f"HTTP {e.code}"}
     except (urllib.error.URLError, TimeoutError):
         return None
 
@@ -300,6 +308,32 @@ def get_adguard_summary() -> dict:
     blocked = int(stats.get("num_blocked_filtering", 0))
     pct = round((blocked / queries) * 100.0, 1) if queries > 0 else 0.0
     avg_ms = round(float(stats.get("avg_processing_time", 0.0)) * 1000.0, 1)
+
+    recent_blocked = []
+    qlog = adguard_request("/control/querylog?limit=150&response_status=blocked")
+    if isinstance(qlog, dict):
+        grouped: dict[str, dict] = {}
+        for entry in qlog.get("data", []):
+            domain = entry.get("question", {}).get("name", "")
+            if not domain:
+                continue
+            key = domain.lower()
+            raw_time = str(entry.get("time", ""))
+            short_time = raw_time[11:16] if len(raw_time) >= 16 else ""
+            client_ip = entry.get("client", "")
+            client_name = (entry.get("client_info") or {}).get("name", "")
+            client = client_name or client_ip
+            if key not in grouped:
+                grouped[key] = {
+                    "domain": domain,
+                    "client": client,
+                    "time": short_time,
+                    "count": 1,
+                }
+            else:
+                grouped[key]["count"] += 1
+        recent_blocked = list(grouped.values())[:20]
+
     return {
         "available": True,
         "protection_enabled": bool(status.get("protection_enabled", True)),
@@ -307,6 +341,7 @@ def get_adguard_summary() -> dict:
         "blocked": blocked,
         "blocked_percent": pct,
         "avg_ms": avg_ms,
+        "recent_blocked": recent_blocked,
     }
 
 
@@ -322,6 +357,18 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.end_headers()
         self.wfile.write(body)
+
+    def read_json_body(self) -> dict:
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            length = 0
+        if length <= 0 or length > 65536:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length).decode("utf-8"))
+        except Exception:
+            return {}
 
     def do_GET(self):
         if self.path == "/api/status":
@@ -341,6 +388,32 @@ class Handler(BaseHTTPRequestHandler):
             }
             self.send_json(200, payload)
             return
+
+        if self.path == "/api/adguard/filters":
+            res = adguard_request("/control/filtering/status", timeout=5)
+            if not isinstance(res, dict) or res.get("ok") is False:
+                self.send_json(502, {"ok": False, "message": "Não foi possível consultar as listas no AdGuard Home."})
+                return
+            filters = [
+                {
+                    "id": f.get("id"),
+                    "name": f.get("name", ""),
+                    "url": f.get("url", ""),
+                    "enabled": bool(f.get("enabled", False)),
+                    "rules_count": int(f.get("rules_count", 0)),
+                    "last_updated": f.get("last_updated", ""),
+                }
+                for f in (res.get("filters") or [])
+            ]
+            total_rules = sum(f["rules_count"] for f in filters if f["enabled"])
+            self.send_json(200, {
+                "ok": True,
+                "filters": filters,
+                "total_rules": total_rules,
+                "user_rules_count": len(res.get("user_rules") or []),
+            })
+            return
+
         self.send_json(404, {"error": "not found"})
 
     def do_POST(self):
@@ -363,7 +436,7 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/adguard/pause":
             res = adguard_request("/control/protection", method="POST", payload={"enabled": False, "duration": 300000})
             _cache.pop("adguard", None)
-            if res is None:
+            if res is None or res.get("ok") is False:
                 self.send_json(502, {"ok": False, "message": "Não foi possível pausar o AdGuard Home."})
                 return
             self.send_json(200, {"ok": True, "protection_enabled": False, "message": "Bloqueio pausado por 5 minutos."})
@@ -372,10 +445,119 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == "/api/adguard/resume":
             res = adguard_request("/control/protection", method="POST", payload={"enabled": True})
             _cache.pop("adguard", None)
-            if res is None:
+            if res is None or res.get("ok") is False:
                 self.send_json(502, {"ok": False, "message": "Não foi possível reativar o AdGuard Home."})
                 return
             self.send_json(200, {"ok": True, "protection_enabled": True, "message": "Proteção do AdGuard Home reativada."})
+            return
+
+        if self.path == "/api/adguard/filters/add":
+            body = self.read_json_body()
+            name = str(body.get("name", "")).strip()
+            url = str(body.get("url", "")).strip()
+            if not name or not (url.startswith("http://") or url.startswith("https://")):
+                self.send_json(400, {"ok": False, "message": "Informe um nome e uma URL válida (http/https)."})
+                return
+            res = adguard_request(
+                "/control/filtering/add_url",
+                method="POST",
+                payload={"name": name, "url": url, "whitelist": False},
+                timeout=25,
+            )
+            _cache.pop("adguard", None)
+            if res is None or res.get("ok") is False:
+                msg = (res or {}).get("error") or "Erro ao adicionar lista no AdGuard Home."
+                self.send_json(502, {"ok": False, "message": msg})
+                return
+            self.send_json(200, {"ok": True, "message": res.get("text") or "Lista adicionada com sucesso!"})
+            return
+
+        if self.path == "/api/adguard/filters/remove":
+            body = self.read_json_body()
+            url = str(body.get("url", "")).strip()
+            if not url:
+                self.send_json(400, {"ok": False, "message": "URL inválida."})
+                return
+            res = adguard_request(
+                "/control/filtering/remove_url",
+                method="POST",
+                payload={"url": url, "whitelist": False},
+                timeout=15,
+            )
+            _cache.pop("adguard", None)
+            if res is None or res.get("ok") is False:
+                msg = (res or {}).get("error") or "Erro ao remover lista no AdGuard Home."
+                self.send_json(502, {"ok": False, "message": msg})
+                return
+            self.send_json(200, {"ok": True, "message": "Lista removida!"})
+            return
+
+        if self.path == "/api/adguard/filters/update":
+            body = self.read_json_body()
+            old_url = str(body.get("old_url", "")).strip()
+            name = str(body.get("name", "")).strip()
+            url = str(body.get("url", "")).strip()
+            enabled = bool(body.get("enabled", True))
+            if not old_url or not name or not (url.startswith("http://") or url.startswith("https://")):
+                self.send_json(400, {"ok": False, "message": "Informe um nome e uma URL válida (http/https)."})
+                return
+            res = adguard_request(
+                "/control/filtering/set_url",
+                method="POST",
+                payload={
+                    "url": old_url,
+                    "data": {"name": name, "url": url, "enabled": enabled},
+                    "whitelist": False,
+                },
+                timeout=25,
+            )
+            _cache.pop("adguard", None)
+            if res is None or res.get("ok") is False:
+                msg = (res or {}).get("error") or "Erro ao salvar alterações na lista."
+                self.send_json(502, {"ok": False, "message": msg})
+                return
+            self.send_json(200, {"ok": True, "message": "Lista atualizada com sucesso!"})
+            return
+
+        if self.path == "/api/adguard/filters/toggle":
+            body = self.read_json_body()
+            url = str(body.get("url", "")).strip()
+            name = str(body.get("name", "")).strip()
+            enabled = bool(body.get("enabled", True))
+            if not url:
+                self.send_json(400, {"ok": False, "message": "URL inválida."})
+                return
+            res = adguard_request(
+                "/control/filtering/set_url",
+                method="POST",
+                payload={
+                    "url": url,
+                    "data": {"name": name or url, "url": url, "enabled": enabled},
+                    "whitelist": False,
+                },
+                timeout=15,
+            )
+            _cache.pop("adguard", None)
+            if res is None or res.get("ok") is False:
+                msg = (res or {}).get("error") or "Erro ao atualizar status da lista."
+                self.send_json(502, {"ok": False, "message": msg})
+                return
+            self.send_json(200, {"ok": True, "message": "Lista ativada!" if enabled else "Lista desativada!"})
+            return
+
+        if self.path == "/api/adguard/filters/refresh":
+            res = adguard_request(
+                "/control/filtering/refresh",
+                method="POST",
+                payload={"whitelist": False},
+                timeout=30,
+            )
+            _cache.pop("adguard", None)
+            if res is None or res.get("ok") is False:
+                msg = (res or {}).get("error") or "Erro ao atualizar listas."
+                self.send_json(502, {"ok": False, "message": msg})
+                return
+            self.send_json(200, {"ok": True, "message": "Listas de bloqueio atualizadas!"})
             return
 
         self.send_json(404, {"error": "not found"})

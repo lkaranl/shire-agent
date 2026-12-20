@@ -207,12 +207,21 @@ function renderMediaUsage(media) {
   }).join("");
 }
 
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 function renderAdguard(adg) {
   const pill = document.getElementById("adg-pill");
   const btn = document.getElementById("btn-adg-toggle");
   const qEl = document.getElementById("adg-queries");
   const bEl = document.getElementById("adg-blocked");
   const mEl = document.getElementById("adg-ms");
+  const listEl = document.getElementById("adg-blocked-list");
 
   if (!adg || !adg.available) {
     pill.textContent = "Offline";
@@ -221,6 +230,7 @@ function renderAdguard(adg) {
     qEl.textContent = "--";
     bEl.textContent = "--";
     mEl.textContent = "--";
+    listEl.innerHTML = `<div class="stat-sub">Indisponível</div>`;
     return;
   }
 
@@ -233,6 +243,24 @@ function renderAdguard(adg) {
   qEl.textContent = adg.queries.toLocaleString("pt-BR");
   bEl.textContent = `${adg.blocked_percent}%`;
   mEl.textContent = `${adg.avg_ms} ms`;
+
+  const blocked = adg.recent_blocked || [];
+  if (!blocked.length) {
+    listEl.innerHTML = `<div class="stat-sub">Nenhum bloqueio recente.</div>`;
+    return;
+  }
+  listEl.innerHTML = blocked.map(item => {
+    const count = Number(item.count || 1);
+    const badge = count > 1 ? `<span class="blocked-count">×${count}</span>` : "";
+    const title = `${item.domain}${count > 1 ? ` (×${count})` : ""} — ${item.client}`;
+    return `
+      <div class="blocked-item" title="${escapeHtml(title)}">
+        <span class="blocked-domain">${escapeHtml(item.domain)}</span>
+        ${badge}
+        <span class="blocked-meta">${escapeHtml(item.client)}${item.time ? ` • ${escapeHtml(item.time)}` : ""}</span>
+      </div>
+    `;
+  }).join("");
 }
 
 async function toggleAdguard() {
@@ -454,11 +482,234 @@ document.getElementById("filters").addEventListener("click", (e) => {
 
 searchInput.addEventListener("input", render);
 document.addEventListener("keydown", (e) => {
-  if (e.key === "/" && document.activeElement !== searchInput) {
+  if (e.key === "/" && document.activeElement !== searchInput && !["INPUT", "TEXTAREA"].includes(document.activeElement.tagName)) {
     e.preventDefault();
     searchInput.focus();
   }
+  if (e.key === "Escape") {
+    closeFiltersModal();
+  }
 });
+
+let cachedFilters = [];
+let editingFilterIdx = null;
+
+function openFiltersModal() {
+  editingFilterIdx = null;
+  const modal = document.getElementById("filters-modal");
+  modal.classList.add("open");
+  modal.setAttribute("aria-hidden", "false");
+  loadFilters();
+}
+
+function closeFiltersModal() {
+  editingFilterIdx = null;
+  const modal = document.getElementById("filters-modal");
+  if (!modal) return;
+  modal.classList.remove("open");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+function handleModalBackdrop(e) {
+  if (e.target.id === "filters-modal") {
+    closeFiltersModal();
+  }
+}
+
+function renderFiltersList() {
+  const listEl = document.getElementById("filters-list");
+  if (!cachedFilters.length) {
+    listEl.innerHTML = `<div class="stat-sub">Nenhuma lista configurada.</div>`;
+    return;
+  }
+
+  listEl.innerHTML = cachedFilters.map((f, idx) => {
+    if (editingFilterIdx === idx) {
+      return `
+        <form class="filter-row" onsubmit="saveFilterEdit(event, ${idx})">
+          <div class="filter-edit-form">
+            <input id="edit-filter-name" type="text" value="${escapeHtml(f.name)}" placeholder="Nome da lista" required />
+            <input id="edit-filter-url" type="url" value="${escapeHtml(f.url)}" placeholder="https://.../lista.txt" required />
+            <div class="filter-edit-actions">
+              <button class="mini-btn accent" type="submit" id="btn-save-filter">Salvar</button>
+              <button class="mini-btn" type="button" onclick="cancelEditFilter()">Cancelar</button>
+            </div>
+          </div>
+        </form>
+      `;
+    }
+    return `
+      <div class="filter-row ${f.enabled ? "" : "disabled"}">
+        <div class="filter-info">
+          <div class="filter-name">
+            <span>${escapeHtml(f.name)}</span>
+            <span class="pill ${f.enabled ? "ok" : ""}">${f.rules_count.toLocaleString("pt-BR")} regras</span>
+          </div>
+          <div class="filter-url" title="${escapeHtml(f.url)}">${escapeHtml(f.url)}</div>
+        </div>
+        <div class="filter-actions">
+          <button class="mini-btn" onclick="startEditFilter(${idx})">Editar</button>
+          <button class="mini-btn" onclick="toggleFilter(${idx})">${f.enabled ? "Desativar" : "Ativar"}</button>
+          <button class="mini-btn danger" onclick="removeFilter(${idx})">Remover</button>
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+function startEditFilter(idx) {
+  editingFilterIdx = idx;
+  renderFiltersList();
+  const input = document.getElementById("edit-filter-name");
+  if (input) input.focus();
+}
+
+function cancelEditFilter() {
+  editingFilterIdx = null;
+  renderFiltersList();
+}
+
+async function saveFilterEdit(e, idx) {
+  e.preventDefault();
+  const f = cachedFilters[idx];
+  if (!f) return;
+  const name = document.getElementById("edit-filter-name").value.trim();
+  const url = document.getElementById("edit-filter-url").value.trim();
+  const btn = document.getElementById("btn-save-filter");
+  if (!name || !url) return;
+
+  btn.disabled = true;
+  btn.textContent = "Salvando...";
+  try {
+    const res = await fetch("/api/adguard/filters/update", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ old_url: f.url, name, url, enabled: f.enabled }),
+    });
+    const d = await res.json();
+    showToast(d.message || (res.ok ? "Lista atualizada!" : "Erro ao salvar."));
+    if (res.ok && d.ok) {
+      editingFilterIdx = null;
+      await loadFilters();
+      fetchStatus();
+    } else {
+      btn.disabled = false;
+      btn.textContent = "Salvar";
+    }
+  } catch {
+    showToast("Erro ao salvar alterações.");
+    btn.disabled = false;
+    btn.textContent = "Salvar";
+  }
+}
+
+async function loadFilters() {
+  const listEl = document.getElementById("filters-list");
+  const sumEl = document.getElementById("filters-summary");
+  try {
+    const res = await fetch("/api/adguard/filters", { cache: "no-store" });
+    const d = await res.json();
+    if (!res.ok || !d.ok) {
+      sumEl.textContent = "Erro ao carregar listas.";
+      listEl.innerHTML = `<div class="stat-sub">${escapeHtml(d.message || "Falha ao consultar AdGuard Home.")}</div>`;
+      return;
+    }
+    cachedFilters = d.filters || [];
+    sumEl.textContent = `${cachedFilters.length} listas • ${d.total_rules.toLocaleString("pt-BR")} regras ativas • ${d.user_rules_count || 0} exceções/regras próprias`;
+    renderFiltersList();
+  } catch {
+    sumEl.textContent = "Erro de conexão.";
+    listEl.innerHTML = `<div class="stat-sub">Não foi possível comunicar com a API.</div>`;
+  }
+}
+
+async function addFilter(e) {
+  e.preventDefault();
+  const nameInput = document.getElementById("filter-name");
+  const urlInput = document.getElementById("filter-url");
+  const btn = document.getElementById("btn-add-filter");
+  const name = nameInput.value.trim();
+  const url = urlInput.value.trim();
+  if (!name || !url) return;
+
+  btn.disabled = true;
+  btn.textContent = "Adicionando...";
+  try {
+    const res = await fetch("/api/adguard/filters/add", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, url }),
+    });
+    const d = await res.json();
+    showToast(d.message || (res.ok ? "Lista adicionada!" : "Erro ao adicionar."));
+    if (res.ok && d.ok) {
+      nameInput.value = "";
+      urlInput.value = "";
+      await loadFilters();
+      fetchStatus();
+    }
+  } catch {
+    showToast("Erro ao adicionar lista.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "+ Adicionar";
+  }
+}
+
+async function toggleFilter(idx) {
+  const f = cachedFilters[idx];
+  if (!f) return;
+  try {
+    const res = await fetch("/api/adguard/filters/toggle", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: f.url, name: f.name, enabled: !f.enabled }),
+    });
+    const d = await res.json();
+    showToast(d.message || "Atualizado!");
+    await loadFilters();
+    fetchStatus();
+  } catch {
+    showToast("Erro ao atualizar lista.");
+  }
+}
+
+async function removeFilter(idx) {
+  const f = cachedFilters[idx];
+  if (!f) return;
+  if (!confirm(`Remover a lista "${f.name}"?`)) return;
+  try {
+    const res = await fetch("/api/adguard/filters/remove", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ url: f.url }),
+    });
+    const d = await res.json();
+    showToast(d.message || "Lista removida!");
+    await loadFilters();
+    fetchStatus();
+  } catch {
+    showToast("Erro ao remover lista.");
+  }
+}
+
+async function refreshFilters() {
+  const btn = document.getElementById("btn-refresh-filters");
+  btn.disabled = true;
+  btn.textContent = "Atualizando...";
+  try {
+    const res = await fetch("/api/adguard/filters/refresh", { method: "POST" });
+    const d = await res.json();
+    showToast(d.message || "Listas atualizadas!");
+    await loadFilters();
+    fetchStatus();
+  } catch {
+    showToast("Erro ao atualizar listas.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "↻ Atualizar";
+  }
+}
 
 render();
 fetchStatus();

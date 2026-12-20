@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="180x180" href="/apple-touch-icon.png?v=2" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
-  <link rel="stylesheet" href="/styles.css?v=3" />
+  <link rel="stylesheet" href="/styles.css?v=8" />
   <title>Servidor Debian — Central de Acessos</title>
 </head>
 <body>
@@ -61,7 +61,10 @@
       <div class="panel-card">
         <div class="panel-head">
           <div class="panel-title">🛡️ AdGuard Home <span class="pill" id="adg-pill">...</span></div>
-          <button class="mini-btn accent" id="btn-adg-toggle" onclick="toggleAdguard()">Pausar 5 min</button>
+          <div class="panel-actions">
+            <button class="mini-btn" id="btn-adg-filters" onclick="openFiltersModal()">Listas</button>
+            <button class="mini-btn accent" id="btn-adg-toggle" onclick="toggleAdguard()">Pausar 5 min</button>
+          </div>
         </div>
         <div class="metrics-row">
           <div class="metric">
@@ -76,6 +79,10 @@
             <span class="metric-label">Latência média</span>
             <span class="metric-val" id="adg-ms">--</span>
           </div>
+        </div>
+        <div class="blocked-head">Últimos bloqueados</div>
+        <div class="blocked-list" id="adg-blocked-list">
+          <div class="stat-sub">Carregando bloqueios...</div>
         </div>
       </div>
 
@@ -131,9 +138,34 @@
     <main class="grid" id="grid"></main>
   </div>
 
+  <div class="modal-backdrop" id="filters-modal" aria-hidden="true" onclick="handleModalBackdrop(event)">
+    <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="filters-modal-title">
+      <div class="modal-head">
+        <div>
+          <h2 id="filters-modal-title">🛡️ Listas de Bloqueio (AdGuard Home)</h2>
+          <p class="modal-sub" id="filters-summary">Carregando...</p>
+        </div>
+        <div class="modal-head-actions">
+          <button class="mini-btn" id="btn-refresh-filters" onclick="refreshFilters()">↻ Atualizar</button>
+          <button class="mini-btn" onclick="closeFiltersModal()" aria-label="Fechar">✕</button>
+        </div>
+      </div>
+
+      <form class="add-filter-form" id="add-filter-form" onsubmit="addFilter(event)">
+        <input id="filter-name" type="text" placeholder="Nome (ex.: HaGeZi Threat)" required />
+        <input id="filter-url" type="url" placeholder="https://.../lista.txt" required />
+        <button class="mini-btn accent" type="submit" id="btn-add-filter">+ Adicionar</button>
+      </form>
+
+      <div class="filters-list" id="filters-list">
+        <div class="stat-sub">Carregando listas...</div>
+      </div>
+    </div>
+  </div>
+
   <div class="toast" id="toast">Copiado!</div>
 
   <script src="/local-creds.js"></script>
-  <script src="/app.js?v=4"></script>
+  <script src="/app.js?v=8"></script>
 </body>
 </html>
