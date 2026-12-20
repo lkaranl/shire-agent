@@ -74,7 +74,10 @@ ssh -o BatchMode=yes "${SSH_USER}@${HOST}" '
     home/debian/homelab-portal \
     home/debian/adguard-home/docker-compose.yml \
     home/debian/adguard-home/conf \
-    home/debian/teste/docker-compose.yml \
+    home/debian/unbound \
+    home/debian/scrutiny/docker-compose.yml \
+    home/debian/scrutiny/config \
+    home/debian/homeassistant/docker-compose.yml \
     home/debian/homeassistant/config \
     usr/local/bin/organizar-series.py \
     etc/samba/smb.conf \
@@ -115,6 +118,9 @@ cat > "$MANIFEST_PATH" <<EOF
 EOF
 
 echo "Backup concluido e verificado: $ARCHIVE_PATH (${SIZE_BYTES} bytes, ${FILE_COUNT} entradas, sha256=${SHA256})"
+
+# Atualiza marcador do ultimo backup no servidor para exibicao na Central do Servidor
+ssh -o BatchMode=yes "${SSH_USER}@${HOST}" "cat > /home/debian/homelab-portal/last_backup.json" < "$MANIFEST_PATH" 2>/dev/null || true
 
 # Copia opcional para diretorio externo (ex.: HD externo, NAS, iCloud)
 if [[ -n "$EXTERNAL_DIR" ]]; then

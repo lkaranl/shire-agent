@@ -20,7 +20,9 @@ Stacks ativos no servidor:
 - `/home/debian/filebrowser-quantum/docker-compose.yml`
 - `/home/debian/homelab-portal/docker-compose.yml`
 - `/home/debian/adguard-home/docker-compose.yml`
-- `/home/debian/teste/docker-compose.yml` (Home Assistant)
+- `/home/debian/unbound/docker-compose.yml`
+- `/home/debian/scrutiny/docker-compose.yml`
+- `/home/debian/homeassistant/docker-compose.yml` (Home Assistant)
 
 Ao alterar um Compose neste repositório (`stacks/<servico>/docker-compose.yml`):
 1. Conferir se há divergência com o servidor via SSH.
@@ -55,11 +57,11 @@ Ao alterar um Compose neste repositório (`stacks/<servico>/docker-compose.yml`)
 - **Configuração persistente no Debian:** `system/network/10-enp3s0-wol.link` (`WakeOnLan=magic`) + `system/udev/70-enp3s0-wol.rules` (`device/power/wakeup=enabled`).
 - **Nota de BIOS:** caso o servidor esteja desligado (S5) e não acorde via Magic Packet, verificar na BIOS `ASUSTeK H110M-K` se `ErP Ready` está `Disabled` e `Power On By PCI-E` está `Enabled`.
 
-## 8. Servidor DNS (`AdGuard Home` + Domínios `.casa`)
-- **DNS:** porta `53` (TCP/UDP) em `192.168.68.123`; modo `parallel` com DoT/DoH (`tls://1dot1dot1dot1.cloudflare-dns.com`, `https://dns.cloudflare.com/dns-query`, `https://dns.quad9.net/dns-query`), cache de `32 MB` (`cache_ttl_min: 300`, `cache_optimistic: true`) e listas de bloqueio habilitadas.
+## 8. Servidor DNS (`AdGuard Home` + `Unbound` + Domínios `.casa`)
+- **DNS:** porta `53` (TCP/UDP) em `192.168.68.123`; upstream recursivo local **Unbound `1.22.0`** em `172.23.0.53:5335` (`do-ip6: no`, DNSSEC nativo, cache `32m`/`64m`, `prefetch: yes`), `fallback_dns` (`1.1.1.1`, `9.9.9.9`), cache AdGuard de `128 MB` (`cache_ttl_min: 300`, `cache_optimistic: true`) e listas de bloqueio habilitadas.
 - **Painel Web:** `http://192.168.68.123:8083` ou `http://dns.casa` (usuário `debian`).
 - **Domínios `.casa` (DNS Rewrite `*.casa -> 192.168.68.123` + Nginx na porta `80`):**
-  - `portal.casa`, `jellyfin.casa`, `qbit.casa`, `arquivos.casa`, `dns.casa`, `ha.casa`, `argus.casa`, `go2rtc.casa`, `afya.casa`.
+  - `portal.casa`, `jellyfin.casa`, `qbit.casa`, `arquivos.casa`, `dns.casa`, `smart.casa`, `ha.casa`, `argus.casa`, `go2rtc.casa`, `afya.casa`.
 - **Roteador (`192.168.68.1` — TP-Link Deco X10):**
   - **Reserva de IP (app Deco -> Mais -> Avançado -> Reserva de Endereço):** fixar o MAC `18:31:bf:cb:cf:fb` em `192.168.68.123`.
   - **DNS via DHCP (app Deco -> Mais -> Avançado -> Servidor DHCP):** definir DNS Primário `192.168.68.123` (deixar Secundário em branco ou apontar para o próprio `192.168.68.123` caso o app exija preenchimento, evitando DNS público para não furar bloqueios e `.casa`).

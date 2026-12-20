@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0b0f19" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Central Debian" />
+  <link rel="manifest" href="/manifest.json?v=3" />
+  <link rel="shortcut icon" href="/favicon.ico?v=2" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png?v=2" />
+  <link rel="icon" type="image/png" sizes="180x180" href="/apple-touch-icon.png?v=2" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png?v=2" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+  <link rel="stylesheet" href="/styles.css?v=3" />
+  <title>Servidor Debian — Central de Acessos</title>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="title-block">
+        <h1>
+          🏠 Central do Servidor
+          <span class="badge-local">192.168.68.123</span>
+          <span class="badge-ts" id="badge-tailscale" title="Status do Tailscale">Tailscale: ...</span>
+        </h1>
+        <p id="header-sub">Monitoramento ao vivo, acessos rápidos e status da rede local.</p>
+      </div>
+      <div class="quick-actions">
+        <button class="action-btn primary" id="btn-organize" onclick="organizeSeries()">🗂️ Organizar séries agora</button>
+        <button class="action-btn" onclick="copyText('smb://192.168.68.123/Midia', 'Comando SMB copiado! No Finder use Cmd + K')">💻 Copiar SMB do Mac</button>
+        <button class="action-btn" id="btn-theme" onclick="toggleTheme()">☀️ Claro</button>
+      </div>
+    </header>
+
+    <section class="telemetry" aria-label="Saúde do servidor">
+      <div class="stat-card">
+        <div class="stat-top"><span>CPU</span><span class="stat-val" id="stat-cpu">--%</span></div>
+        <div class="bar-track"><div class="bar-fill" id="bar-cpu"></div></div>
+        <div class="stat-sub">Intel Pentium G4560</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span>Memória RAM</span><span class="stat-val" id="stat-ram">--%</span></div>
+        <div class="bar-track"><div class="bar-fill" id="bar-ram"></div></div>
+        <div class="stat-sub" id="sub-ram">-- / -- GB</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-top"><span>Temperatura</span><span class="stat-val" id="stat-temp">-- °C</span></div>
+        <div class="bar-track"><div class="bar-fill" id="bar-temp"></div></div>
+        <div class="stat-sub" id="sub-temp">Sensor CPU</div>
+      </div>
+      <div class="stat-card" id="card-disk">
+        <div class="stat-top"><span>Disco Livre</span><span class="stat-val" id="stat-disk">-- GB</span></div>
+        <div class="bar-track"><div class="bar-fill" id="bar-disk"></div></div>
+        <div class="stat-sub" id="sub-disk">-- usados de -- GB</div>
+      </div>
+    </section>
+
+    <section class="insights" aria-label="Resumo de DNS, mídia e sistema">
+      <div class="panel-card">
+        <div class="panel-head">
+          <div class="panel-title">🛡️ AdGuard Home <span class="pill" id="adg-pill">...</span></div>
+          <button class="mini-btn accent" id="btn-adg-toggle" onclick="toggleAdguard()">Pausar 5 min</button>
+        </div>
+        <div class="metrics-row">
+          <div class="metric">
+            <span class="metric-label">Consultas (24h)</span>
+            <span class="metric-val" id="adg-queries">--</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Bloqueado</span>
+            <span class="metric-val" id="adg-blocked">--</span>
+          </div>
+          <div class="metric">
+            <span class="metric-label">Latência média</span>
+            <span class="metric-val" id="adg-ms">--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-head">
+          <div class="panel-title">💾 Uso por Pasta de Mídia</div>
+          <span class="panel-meta" id="media-total">-- GB</span>
+        </div>
+        <div class="media-list" id="media-list">
+          <div class="stat-sub">Carregando pastas em /srv/midia...</div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-head">
+          <div class="panel-title">⚙️ Sistema &amp; Rotinas</div>
+          <span class="panel-meta" id="sys-uptime">Uptime: --</span>
+        </div>
+        <div class="info-rows">
+          <div class="info-row">
+            <span>Organizador de séries</span>
+            <strong id="sys-organizer">--</strong>
+          </div>
+          <div class="info-row">
+            <span>Último backup externo</span>
+            <strong id="sys-backup">--</strong>
+          </div>
+          <div class="info-row">
+            <span>Tailscale (remoto)</span>
+            <strong id="sys-tailscale">--</strong>
+          </div>
+          <div class="info-row">
+            <span>Saúde do SSD</span>
+            <strong id="sys-ssd">--</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="toolbar">
+      <div class="search-wrap">
+        <input id="search" type="search" placeholder="Buscar serviço, usuário ou porta..." autocomplete="off" />
+        <span class="search-kbd">/</span>
+      </div>
+      <div class="filters" id="filters">
+        <button class="filter-btn active" data-cat="all">Todos</button>
+        <button class="filter-btn" data-cat="midia">Mídia &amp; Downloads</button>
+        <button class="filter-btn" data-cat="casa">Casa &amp; Câmeras</button>
+        <button class="filter-btn" data-cat="sistema">Sistema &amp; Rede</button>
+      </div>
+    </div>
+
+    <main class="grid" id="grid"></main>
+  </div>
+
+  <div class="toast" id="toast">Copiado!</div>
+
+  <script src="/local-creds.js"></script>
+  <script src="/app.js?v=4"></script>
+</body>
+</html>

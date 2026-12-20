@@ -22,19 +22,16 @@ dns:
   ratelimit_subnet_len_ipv6: 56
   refuse_any: true
   upstream_dns:
-    - tls://1dot1dot1dot1.cloudflare-dns.com
-    - https://dns.cloudflare.com/dns-query
-    - https://dns.quad9.net/dns-query
+    - 172.23.0.53:5335
   bootstrap_dns:
     - 1.1.1.1
     - 9.9.9.9
-    - 2606:4700:4700::1111
   fallback_dns:
     - 1.1.1.1
-    - 8.8.8.8
-  upstream_mode: parallel
+    - 9.9.9.9
+  upstream_mode: load_balance
   fastest_timeout: 1s
-  cache_size: 33554432
+  cache_size: 134217728
   cache_ttl_min: 300
   cache_optimistic: true
   enable_dnssec: false

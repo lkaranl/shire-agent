@@ -14,7 +14,7 @@ services:
       - /srv/midia/Series:/data/tvshows
       - /srv/midia/Animes:/data/animes
     tmpfs:
-      - /config/cache/transcodes:uid=1000,gid=1000,size=4G,mode=0755
+      - /config/cache/transcodes:uid=1000,gid=1000,size=8G,mode=0755
     devices:
       - /dev/dri:/dev/dri
     group_add:

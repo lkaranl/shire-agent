@@ -8,5 +8,5 @@ services:
     environment:
       - TZ=America/Porto_Velho
     volumes:
-      - ~/homeassistant/config:/config
+      - /home/debian/homeassistant/config:/config
       - /run/dbus:/run/dbus:ro

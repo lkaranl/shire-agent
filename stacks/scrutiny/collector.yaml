@@ -1,0 +1,3 @@
+version: 1
+commands:
+  metrics_smartctl_bin: /opt/scrutiny/config/smartctl-wrapper.sh

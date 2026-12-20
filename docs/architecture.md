@@ -26,6 +26,7 @@
 | :--- | :--- | :--- | :--- |
 | `22` | TCP | OpenSSH (`ssh.service`) | Host |
 | `53` | TCP/UDP | AdGuard Home (DNS da rede local) | Docker (`adguardhome`) |
+| `5335` | TCP/UDP (`127.0.0.1` / `172.23.0.53`) | Unbound (DNS recursivo + DNSSEC) | Docker (`unbound`) |
 | `80` | TCP | Homelab Portal & Proxy `.casa` (Nginx) | Docker (`host`) |
 | `139`, `445` | TCP | Samba (`smbd`) | Host |
 | `1984`, `8554`, `8555` | TCP/UDP | `go2rtc` (CCTV WebRTC/RTSP) | Host (`systemd`) |
@@ -36,6 +37,7 @@
 | `8081` | TCP | FileBrowser Quantum | Docker (`filebrowser-quantum`) |
 | `8082` | TCP | qBittorrent WebUI | Docker (`qbittorrent`) |
 | `8083` | TCP | AdGuard Home (Painel Web) | Docker (`adguardhome`) |
+| `8084` | TCP | Scrutiny (Saúde SMART do SSD) | Docker (`scrutiny`) |
 | `8088` | TCP (`127.0.0.1`) | `homelab-portal-api` (`api.py`) | Host (`systemd`) |
 | `8096` | TCP | Jellyfin Web/Streaming | Docker (`jellyfin`) |
 | `8123` | TCP | Home Assistant | Docker (`host`, `/home/debian/teste`) |
@@ -59,7 +61,7 @@
 - **Grupos no container:** `992` (`render`) e `44` (`video`)
 - **Codecs habilitados para hardware decoding:** `h264`, `hevc`, `mpeg2`, `vc1`, `vp8`, `vp9`, `hevc10bit`
 - **Hardware encoding:** `EnableHardwareEncoding=true`, `AllowHevcEncoding=true`, `AllowAv1Encoding=false`
-- **Cache de transcode em RAM:** `tmpfs` de `4G` montado em `/config/cache/transcodes` (evita desgaste e lotação do SSD)
+- **Cache de transcode em RAM:** `tmpfs` de `8G` montado em `/config/cache/transcodes` (evita desgaste e lotação do SSD)
 
 ## 5. Organizador Automático de Séries
 - **Unitários:** `organizar-series.timer` executa `organizar-series.service` a cada 60 segundos (`OnBootSec=30s`, `OnUnitActiveSec=60s`).

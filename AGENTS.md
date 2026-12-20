@@ -28,7 +28,9 @@
   - `filebrowser-quantum` (`8081/tcp`) — `/home/debian/filebrowser-quantum/docker-compose.yml`
   - `homelab-portal` (`80/tcp`, host network) — `/home/debian/homelab-portal/docker-compose.yml`
   - `adguardhome` (`53/tcp+udp`, `8083/tcp`) — `/home/debian/adguard-home/docker-compose.yml`
-  - `homeassistant` (`8123/tcp`, host network) — `/home/debian/teste/docker-compose.yml`
+  - `unbound` (`127.0.0.1:5335/tcp+udp`, `172.23.0.53:5335`) — `/home/debian/unbound/docker-compose.yml`
+  - `scrutiny` (`8084/tcp`) — `/home/debian/scrutiny/docker-compose.yml`
+  - `homeassistant` (`8123/tcp`, host network) — `/home/debian/homeassistant/docker-compose.yml`
 - **Serviços systemd relevantes à mídia e ao portal:**
   - `organizar-series.timer` + `organizar-series.service` — executa `/usr/local/bin/organizar-series.py` a cada 60s em `/srv/midia/Series`
   - `homelab-portal-api.service` — API em `127.0.0.1:8088` (`/home/debian/homelab-portal/api.py`)
