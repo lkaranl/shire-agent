@@ -12,6 +12,7 @@ import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 BASE_DIR = Path(__file__).resolve().parent
 ENV_FILE = BASE_DIR / ".env"
@@ -299,6 +300,100 @@ def adguard_request(
         return None
 
 
+def get_adguard_filter_map() -> dict[int, str]:
+    res = adguard_request("/control/filtering/status", timeout=4)
+    if not isinstance(res, dict) or res.get("ok") is False:
+        return {}
+    return {
+        int(f["id"]): str(f.get("name") or f"Lista #{f['id']}")
+        for f in (res.get("filters") or [])
+        if "id" in f
+    }
+
+
+def resolve_block_source(entry: dict, filter_map: dict[int, str]) -> str:
+    rules = entry.get("rules") or []
+    if isinstance(rules, list) and rules:
+        fid = rules[0].get("filter_list_id")
+        if fid == 0:
+            return "Regra própria"
+        if fid is not None:
+            try:
+                return filter_map.get(int(fid), f"Lista #{fid}")
+            except (TypeError, ValueError):
+                pass
+    reason = str(entry.get("reason") or "")
+    reason_map = {
+        "FilteredBlockedService": "Serviço bloqueado",
+        "FilteredSafeBrowsing": "Safe Browsing",
+        "FilteredParental": "Controle parental",
+    }
+    return reason_map.get(reason, "")
+
+
+def build_blocked_entry(entry: dict, filter_map: dict[int, str]) -> dict | None:
+    domain = entry.get("question", {}).get("name", "")
+    if not domain:
+        return None
+    raw_time = str(entry.get("time", ""))
+    short_time = raw_time[11:16] if len(raw_time) >= 16 else ""
+    client_ip = entry.get("client", "")
+    client_name = (entry.get("client_info") or {}).get("name", "")
+    client = client_name or client_ip
+    source = resolve_block_source(entry, filter_map)
+    rules = entry.get("rules") or []
+    rule_text = rules[0].get("text", "") if isinstance(rules, list) and rules else ""
+    qtype = str(entry.get("question", {}).get("type", "") or "")
+    reason = str(entry.get("reason", "") or "")
+    status_code = str(entry.get("status", "") or "")
+    try:
+        elapsed_ms = round(float(entry.get("elapsedMs", 0.0)), 2)
+    except (TypeError, ValueError):
+        elapsed_ms = 0.0
+    return {
+        "domain": domain,
+        "client": client,
+        "client_ip": client_ip,
+        "clients": [client] if client else [],
+        "time": short_time,
+        "timestamp": raw_time,
+        "list": source,
+        "rule": rule_text,
+        "reason": reason,
+        "qtype": qtype,
+        "elapsed_ms": elapsed_ms,
+        "status": status_code,
+        "count": 1,
+    }
+
+
+def group_blocked_entries(entries: list[dict]) -> list[dict]:
+    grouped: dict[str, dict] = {}
+    for item in entries:
+        key = item["domain"].lower()
+        if key not in grouped:
+            grouped[key] = dict(item, clients=list(item["clients"]))
+        else:
+            grouped[key]["count"] += 1
+            c = item["client"]
+            if c and c not in grouped[key]["clients"] and len(grouped[key]["clients"]) < 10:
+                grouped[key]["clients"].append(c)
+    return list(grouped.values())
+
+
+def get_blocked_entries_raw(limit: int = 1000) -> list[dict]:
+    filter_map = get_cached("adguard_filter_map", 30, get_adguard_filter_map)
+    qlog = adguard_request(f"/control/querylog?limit={limit}&response_status=blocked", timeout=6)
+    if not isinstance(qlog, dict) or qlog.get("ok") is False:
+        return []
+    out = []
+    for entry in qlog.get("data", []):
+        item = build_blocked_entry(entry, filter_map)
+        if item:
+            out.append(item)
+    return out
+
+
 def get_adguard_summary() -> dict:
     status = adguard_request("/control/status")
     stats = adguard_request("/control/stats")
@@ -309,30 +404,15 @@ def get_adguard_summary() -> dict:
     pct = round((blocked / queries) * 100.0, 1) if queries > 0 else 0.0
     avg_ms = round(float(stats.get("avg_processing_time", 0.0)) * 1000.0, 1)
 
-    recent_blocked = []
+    filter_map = get_cached("adguard_filter_map", 30, get_adguard_filter_map)
     qlog = adguard_request("/control/querylog?limit=150&response_status=blocked")
+    raw_entries = []
     if isinstance(qlog, dict):
-        grouped: dict[str, dict] = {}
         for entry in qlog.get("data", []):
-            domain = entry.get("question", {}).get("name", "")
-            if not domain:
-                continue
-            key = domain.lower()
-            raw_time = str(entry.get("time", ""))
-            short_time = raw_time[11:16] if len(raw_time) >= 16 else ""
-            client_ip = entry.get("client", "")
-            client_name = (entry.get("client_info") or {}).get("name", "")
-            client = client_name or client_ip
-            if key not in grouped:
-                grouped[key] = {
-                    "domain": domain,
-                    "client": client,
-                    "time": short_time,
-                    "count": 1,
-                }
-            else:
-                grouped[key]["count"] += 1
-        recent_blocked = list(grouped.values())[:20]
+            item = build_blocked_entry(entry, filter_map)
+            if item:
+                raw_entries.append(item)
+    recent_blocked = group_blocked_entries(raw_entries)[:20]
 
     return {
         "available": True,
@@ -371,7 +451,8 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def do_GET(self):
-        if self.path == "/api/status":
+        parsed = urlparse(self.path)
+        if parsed.path == "/api/status":
             payload = {
                 "cpu_percent": get_cpu_percent(),
                 "memory": get_memory(),
@@ -389,7 +470,53 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(200, payload)
             return
 
-        if self.path == "/api/adguard/filters":
+        if parsed.path == "/api/adguard/blocked":
+            qs = parse_qs(parsed.query)
+            try:
+                page = max(1, int(qs.get("page", ["1"])[0]))
+            except ValueError:
+                page = 1
+            try:
+                per_page = min(50, max(5, int(qs.get("per_page", ["20"])[0])))
+            except ValueError:
+                per_page = 20
+            mode = qs.get("mode", ["grouped"])[0]
+            if mode not in ("grouped", "all"):
+                mode = "grouped"
+            search = qs.get("search", [""])[0].strip().lower()
+            refresh = qs.get("refresh", ["0"])[0] == "1"
+            if refresh:
+                _cache.pop("adguard_blocked_raw", None)
+
+            raw_entries = get_cached("adguard_blocked_raw", 5, get_blocked_entries_raw)
+            items = group_blocked_entries(raw_entries) if mode == "grouped" else raw_entries
+            if search:
+                items = [
+                    it for it in items
+                    if search in it["domain"].lower()
+                    or search in it["client"].lower()
+                    or search in it["client_ip"].lower()
+                    or search in it["list"].lower()
+                    or search in it["rule"].lower()
+                ]
+            total = len(items)
+            total_pages = max(1, (total + per_page - 1) // per_page)
+            page = min(page, total_pages)
+            start = (page - 1) * per_page
+            page_items = items[start : start + per_page]
+            self.send_json(200, {
+                "ok": True,
+                "items": page_items,
+                "total": total,
+                "raw_total": len(raw_entries),
+                "page": page,
+                "per_page": per_page,
+                "total_pages": total_pages,
+                "mode": mode,
+            })
+            return
+
+        if parsed.path == "/api/adguard/filters":
             res = adguard_request("/control/filtering/status", timeout=5)
             if not isinstance(res, dict) or res.get("ok") is False:
                 self.send_json(502, {"ok": False, "message": "Não foi possível consultar as listas no AdGuard Home."})
@@ -465,6 +592,7 @@ class Handler(BaseHTTPRequestHandler):
                 timeout=25,
             )
             _cache.pop("adguard", None)
+            _cache.pop("adguard_filter_map", None)
             if res is None or res.get("ok") is False:
                 msg = (res or {}).get("error") or "Erro ao adicionar lista no AdGuard Home."
                 self.send_json(502, {"ok": False, "message": msg})
@@ -485,6 +613,7 @@ class Handler(BaseHTTPRequestHandler):
                 timeout=15,
             )
             _cache.pop("adguard", None)
+            _cache.pop("adguard_filter_map", None)
             if res is None or res.get("ok") is False:
                 msg = (res or {}).get("error") or "Erro ao remover lista no AdGuard Home."
                 self.send_json(502, {"ok": False, "message": msg})
@@ -512,6 +641,7 @@ class Handler(BaseHTTPRequestHandler):
                 timeout=25,
             )
             _cache.pop("adguard", None)
+            _cache.pop("adguard_filter_map", None)
             if res is None or res.get("ok") is False:
                 msg = (res or {}).get("error") or "Erro ao salvar alterações na lista."
                 self.send_json(502, {"ok": False, "message": msg})
@@ -538,6 +668,7 @@ class Handler(BaseHTTPRequestHandler):
                 timeout=15,
             )
             _cache.pop("adguard", None)
+            _cache.pop("adguard_filter_map", None)
             if res is None or res.get("ok") is False:
                 msg = (res or {}).get("error") or "Erro ao atualizar status da lista."
                 self.send_json(502, {"ok": False, "message": msg})
@@ -553,6 +684,7 @@ class Handler(BaseHTTPRequestHandler):
                 timeout=30,
             )
             _cache.pop("adguard", None)
+            _cache.pop("adguard_filter_map", None)
             if res is None or res.get("ok") is False:
                 msg = (res or {}).get("error") or "Erro ao atualizar listas."
                 self.send_json(502, {"ok": False, "message": msg})

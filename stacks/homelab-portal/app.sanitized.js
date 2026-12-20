@@ -215,6 +215,26 @@ function escapeHtml(str) {
     .replace(/"/g, "&quot;");
 }
 
+function renderBlockedItemHtml(item, idx, source) {
+  const count = Number(item.count || 1);
+  const badge = count > 1 ? `<span class="blocked-count">×${count}</span>` : "";
+  const listText = item.list ? `Lista: ${escapeHtml(item.list)}` : "Bloqueado";
+  const title = `${item.domain}${count > 1 ? ` (×${count})` : ""}${item.list ? ` • ${item.list}` : ""} — ${item.client}`;
+  return `
+    <div class="blocked-item" title="${escapeHtml(title)}">
+      <div class="blocked-top">
+        <span class="blocked-domain">${escapeHtml(item.domain)}</span>
+        ${badge}
+        <span class="blocked-meta">${escapeHtml(item.client)}${item.time ? ` • ${escapeHtml(item.time)}` : ""}</span>
+      </div>
+      <div class="blocked-bottom">
+        <div class="blocked-source">${listText}</div>
+        <button class="detail-btn" type="button" onclick="openBlockDetail(${idx}, '${source}')">Detalhes</button>
+      </div>
+    </div>
+  `;
+}
+
 function renderAdguard(adg) {
   const pill = document.getElementById("adg-pill");
   const btn = document.getElementById("btn-adg-toggle");
@@ -245,22 +265,12 @@ function renderAdguard(adg) {
   mEl.textContent = `${adg.avg_ms} ms`;
 
   const blocked = adg.recent_blocked || [];
+  recentBlockedItems = blocked;
   if (!blocked.length) {
     listEl.innerHTML = `<div class="stat-sub">Nenhum bloqueio recente.</div>`;
     return;
   }
-  listEl.innerHTML = blocked.map(item => {
-    const count = Number(item.count || 1);
-    const badge = count > 1 ? `<span class="blocked-count">×${count}</span>` : "";
-    const title = `${item.domain}${count > 1 ? ` (×${count})` : ""} — ${item.client}`;
-    return `
-      <div class="blocked-item" title="${escapeHtml(title)}">
-        <span class="blocked-domain">${escapeHtml(item.domain)}</span>
-        ${badge}
-        <span class="blocked-meta">${escapeHtml(item.client)}${item.time ? ` • ${escapeHtml(item.time)}` : ""}</span>
-      </div>
-    `;
-  }).join("");
+  listEl.innerHTML = blocked.map((item, idx) => renderBlockedItemHtml(item, idx, "recent")).join("");
 }
 
 async function toggleAdguard() {
@@ -487,12 +497,73 @@ document.addEventListener("keydown", (e) => {
     searchInput.focus();
   }
   if (e.key === "Escape") {
+    const detailModal = document.getElementById("block-detail-modal");
+    if (detailModal && detailModal.classList.contains("open")) {
+      closeBlockDetailModal();
+      return;
+    }
     closeFiltersModal();
+    closeAllBlockedModal();
   }
 });
 
 let cachedFilters = [];
 let editingFilterIdx = null;
+let recentBlockedItems = [];
+let allBlockedItems = [];
+let allBlockedSearchTimer = null;
+const allBlockedState = { page: 1, perPage: 20, totalPages: 1, mode: "grouped", search: "" };
+let activeBlockedDomain = "";
+
+function formatTimestamp(raw) {
+  if (!raw) return "--";
+  const m = String(raw).match(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}:\d{2})/);
+  if (m) return `${m[3]}/${m[2]}/${m[1]} ${m[4]}`;
+  return raw;
+}
+
+function openBlockDetail(idx, source = "recent") {
+  const list = source === "all" ? allBlockedItems : recentBlockedItems;
+  const item = list[idx];
+  if (!item) return;
+  activeBlockedDomain = item.domain || "";
+  document.getElementById("block-detail-domain").textContent = item.domain || "--";
+  const clients = Array.isArray(item.clients) && item.clients.length ? item.clients.join(", ") : (item.client || "--");
+  const rows = [
+    ["Ocorrências (janela recente)", `${item.count || 1}×`],
+    ["Lista responsável", item.list || "Não identificada"],
+    ["Regra aplicada", item.rule || "--", true],
+    ["Motivo (AdGuard)", item.reason || "--"],
+    ["Tipo / Status DNS", `${item.qtype || "--"} • ${item.status || "--"}`],
+    ["Tempo de resposta", `${item.elapsed_ms ?? 0} ms`],
+    ["Último dispositivo", `${item.client || "--"}${item.client_ip && item.client !== item.client_ip ? ` (${item.client_ip})` : ""}`],
+    ["Dispositivos afetados", clients],
+    ["Último bloqueio", formatTimestamp(item.timestamp)],
+  ];
+  document.getElementById("block-detail-body").innerHTML = rows.map(([label, val, isMono]) => `
+    <div class="detail-row">
+      <span>${escapeHtml(label)}</span>
+      <strong class="${isMono ? "mono" : ""}">${escapeHtml(val)}</strong>
+    </div>
+  `).join("");
+
+  const modal = document.getElementById("block-detail-modal");
+  modal.classList.add("open");
+  modal.setAttribute("aria-hidden", "false");
+}
+
+function closeBlockDetailModal() {
+  const modal = document.getElementById("block-detail-modal");
+  if (!modal) return;
+  modal.classList.remove("open");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+function copyCurrentBlockedDomain() {
+  if (activeBlockedDomain) {
+    copyText(activeBlockedDomain, "Domínio copiado!");
+  }
+}
 
 function openFiltersModal() {
   editingFilterIdx = null;
@@ -513,6 +584,91 @@ function closeFiltersModal() {
 function handleModalBackdrop(e) {
   if (e.target.id === "filters-modal") {
     closeFiltersModal();
+  } else if (e.target.id === "block-detail-modal") {
+    closeBlockDetailModal();
+  } else if (e.target.id === "all-blocked-modal") {
+    closeAllBlockedModal();
+  }
+}
+
+function openAllBlockedModal() {
+  const modal = document.getElementById("all-blocked-modal");
+  modal.classList.add("open");
+  modal.setAttribute("aria-hidden", "false");
+  loadAllBlocked(1, true);
+}
+
+function closeAllBlockedModal() {
+  const modal = document.getElementById("all-blocked-modal");
+  if (!modal) return;
+  modal.classList.remove("open");
+  modal.setAttribute("aria-hidden", "true");
+}
+
+function setAllBlockedMode(mode) {
+  allBlockedState.mode = mode;
+  document.getElementById("btn-mode-grouped").classList.toggle("accent", mode === "grouped");
+  document.getElementById("btn-mode-all").classList.toggle("accent", mode === "all");
+  loadAllBlocked(1, false);
+}
+
+function onAllBlockedSearch() {
+  clearTimeout(allBlockedSearchTimer);
+  allBlockedSearchTimer = setTimeout(() => {
+    allBlockedState.search = document.getElementById("all-blocked-search").value.trim();
+    loadAllBlocked(1, false);
+  }, 220);
+}
+
+function changeAllBlockedPage(delta) {
+  const target = allBlockedState.page + delta;
+  if (target < 1 || target > allBlockedState.totalPages) return;
+  loadAllBlocked(target, false);
+}
+
+async function loadAllBlocked(page = 1, refresh = false) {
+  const listEl = document.getElementById("all-blocked-list");
+  const sumEl = document.getElementById("all-blocked-summary");
+  const infoEl = document.getElementById("all-blocked-page-info");
+  const prevBtn = document.getElementById("btn-page-prev");
+  const nextBtn = document.getElementById("btn-page-next");
+
+  const params = new URLSearchParams({
+    page: String(page),
+    per_page: String(allBlockedState.perPage),
+    mode: allBlockedState.mode,
+    search: allBlockedState.search,
+    refresh: refresh ? "1" : "0",
+  });
+
+  try {
+    const res = await fetch(`/api/adguard/blocked?${params.toString()}`, { cache: "no-store" });
+    const d = await res.json();
+    if (!res.ok || !d.ok) {
+      sumEl.textContent = "Erro ao carregar bloqueios.";
+      listEl.innerHTML = `<div class="stat-sub">Não foi possível consultar o AdGuard Home.</div>`;
+      return;
+    }
+
+    allBlockedItems = d.items || [];
+    allBlockedState.page = d.page;
+    allBlockedState.totalPages = d.total_pages;
+
+    const label = d.mode === "grouped" ? "domínios únicos" : "registros";
+    sumEl.textContent = `${d.total} ${label} (de ${d.raw_total} bloqueios analisados)`;
+    infoEl.textContent = `Página ${d.page} de ${d.total_pages} • ${d.total} itens`;
+    prevBtn.disabled = d.page <= 1;
+    nextBtn.disabled = d.page >= d.total_pages;
+
+    if (!allBlockedItems.length) {
+      listEl.innerHTML = `<div class="stat-sub">Nenhum bloqueio encontrado para esse filtro.</div>`;
+      return;
+    }
+    listEl.innerHTML = allBlockedItems.map((item, idx) => renderBlockedItemHtml(item, idx, "all")).join("");
+    listEl.scrollTop = 0;
+  } catch {
+    sumEl.textContent = "Erro de conexão.";
+    listEl.innerHTML = `<div class="stat-sub">Não foi possível comunicar com a API.</div>`;
   }
 }
 
